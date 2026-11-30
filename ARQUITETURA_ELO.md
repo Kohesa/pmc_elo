@@ -76,8 +76,10 @@ Eventos do próprio bot, conversas sem o bot atribuído, duplicatas e anexos nã
 O frontend público carrega o widget do Chatwoot e também oferece a área do participante:
 
 - `/cadastro`: ficha da empresa/serviço seguida da criação do login por e-mail e senha;
-- `/entrar`: acesso por e-mail e senha ou, no primeiro acesso, por código enviado ao e-mail confirmado;
+- `/entrar`: acesso por e-mail e senha. Em **Primeiro acesso**, o Supabase envia um código ao e-mail informado. Após validar o código e definir a senha, `rpc_resolver_primeiro_acesso` verifica o vínculo com a empresa e encaminha para `/meu-cadastro` ou `/cadastro`;
 - `/meu-cadastro`: visualização e edição do cadastro pertencente ao `auth_user_id` autenticado.
+
+Para publicar o primeiro acesso, aplique a migration antes do deploy do frontend. No Supabase hospedado, habilite novos cadastros e o provedor de e-mail, configure SMTP próprio e publique o template de [Magic Link](supabase/templates/magic_link.html) com `{{ .Token }}`. Se a confirmação de novos usuários estiver habilitada, o Supabase pode usar o template de [Confirm signup](supabase/templates/confirmation.html) para o primeiro código. A configuração em `supabase/config.toml` vale para o ambiente local, onde os e-mails chegam ao Mailpit.
 
 O login administrativo permanece separado e protege duas telas:
 

@@ -1,84 +1,183 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import ParticipantShell from "../components/ParticipantShell";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
-import { messageFromError } from "../lib/participant";
+import PasswordRequirements from "../components/PasswordRequirements";
+import { PASSWORD_MIN_LENGTH, participantAuthError, validateStrongPassword } from "../lib/participant";
+import { supabase } from "../lib/supabase";
+
+const RESEND_SECONDS = 60;
 
 export default function ParticipantLogin() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"password" | "code">("password");
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [params] = useSearchParams();
+  const [step, setStep] = useState<"login" | "email" | "code" | "password" | "redirect">(
+    params.has("primeiro-acesso") ? "email" : "login",
+  );
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [resendUntil, setResendUntil] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const isFinishing = step === "password" || step === "redirect";
 
-  const sendOtp = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!isSupabaseConfigured || !supabase) return setError("Supabase não está configurado.");
+  useEffect(() => {
+    if (step !== "code" || !resendUntil) return;
+    const tick = () => setResendSeconds(Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendUntil, step]);
+
+  const changeStep = (next: "login" | "email") => {
+    setError("");
+    setOtp("");
+    setPassword("");
+    setPasswordConfirmation("");
+    setStep(next);
+  };
+
+  const submit = async (action: () => Promise<void>) => {
+    if (loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      await action();
+    } catch {
+      setError("Não foi possível concluir esta etapa. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendOtp = () => submit(async () => {
+    if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
     const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail) return setError("Informe seu e-mail.");
-    setLoading(true); setError("");
-    const { error: requestError } = await supabase.auth.signInWithOtp({ email: normalizedEmail, options: { shouldCreateUser: false } });
-    setLoading(false);
-    if (requestError) return setError(messageFromError(requestError, "Não foi possível enviar o código."));
-    setEmail(normalizedEmail); setOtpSent(true);
+    const { error: requestError } = await supabase.auth.signInWithOtp({
+      email: normalizedEmail,
+      options: { shouldCreateUser: true },
+    });
+    if (requestError) {
+      return setError(participantAuthError(requestError, "Não foi possível enviar o código agora. Tente novamente em instantes."));
+    }
+    setEmail(normalizedEmail);
+    setOtp("");
+    setResendSeconds(RESEND_SECONDS);
+    setResendUntil(Date.now() + RESEND_SECONDS * 1000);
+    setStep("code");
+  });
+
+  const verifyOtp = (event: FormEvent) => {
+    event.preventDefault();
+    void submit(async () => {
+      if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({ email, token: otp, type: "email" });
+      if (verifyError || !data.session) {
+        return setError(participantAuthError(verifyError ?? {}, "Não foi possível confirmar o código. Confira os dígitos ou solicite outro."));
+      }
+      setOtp("");
+      setStep("password");
+    });
   };
 
-  const verifyOtp = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!supabase) return;
-    setLoading(true); setError("");
-    const { error: verifyError } = await supabase.auth.verifyOtp({ email, token: otp.trim(), type: "email" });
-    setLoading(false);
-    if (verifyError) return setError(messageFromError(verifyError, "Código inválido ou expirado."));
-    setOtpVerified(true);
+  const redirectAfterFirstAccess = async () => {
+    if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
+    const { data, error: resolutionError } = await supabase.rpc("rpc_resolver_primeiro_acesso");
+    if (resolutionError?.code === "42501") {
+      await supabase.auth.signOut({ scope: "local" });
+      changeStep("email");
+      return setError("Confirme um novo código por e-mail para continuar.");
+    }
+    if (resolutionError?.code === "23505") {
+      await supabase.auth.signOut({ scope: "local" });
+      changeStep("email");
+      return setError("Não foi possível vincular seu cadastro automaticamente. Entre em contato com o suporte da Elo.");
+    }
+    if (resolutionError || !["empresa_existente", "cadastro_existente_sem_empresa", "novo_cadastro"].includes(data)) {
+      return setError("Não foi possível localizar seu cadastro agora. Tente continuar novamente.");
+    }
+    navigate(data === "empresa_existente" ? "/meu-cadastro" : "/cadastro", { replace: true });
   };
 
-  const definePassword = async (event: FormEvent) => {
+  const definePassword = (event: FormEvent) => {
     event.preventDefault();
-    if (!supabase) return;
-    setLoading(true); setError("");
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    setLoading(false);
-    if (updateError) return setError(messageFromError(updateError, "Não foi possível definir a senha."));
-    navigate("/meu-cadastro", { replace: true });
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) return setError(passwordError);
+    if (password !== passwordConfirmation) return setError("As senhas informadas não são iguais.");
+    void submit(async () => {
+      if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
+      const { data: { user }, error: sessionError } = await supabase.auth.getUser();
+      if (sessionError || user?.email?.toLowerCase() !== email) {
+        changeStep("email");
+        return setError("Confirme um novo código por e-mail para continuar.");
+      }
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) return setError(participantAuthError(updateError, "Não foi possível definir a senha. Tente novamente."));
+      setPassword("");
+      setPasswordConfirmation("");
+      setStep("redirect");
+      await redirectAfterFirstAccess();
+    });
   };
 
-  const signInEmail = async (event: FormEvent) => {
+  const signInEmail = (event: FormEvent) => {
     event.preventDefault();
-    if (!supabase) return setError("Supabase não está configurado.");
-    setLoading(true); setError("");
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    setLoading(false);
-    if (signInError) return setError("E-mail ou senha inválidos.");
-    navigate("/meu-cadastro", { replace: true });
+    void submit(async () => {
+      if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (signInError) return setError(participantAuthError(signInError, "E-mail ou senha inválidos."));
+      navigate("/meu-cadastro", { replace: true });
+    });
   };
 
   return (
-    <ParticipantShell title="Entrar no meu cadastro" subtitle="O e-mail de acesso identifica seu cadastro, independentemente do canal em que você conversou com a Elo.">
-      <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
-        <button onClick={() => { setMode("password"); setError(""); }} className={`rounded-lg px-3 py-2 text-sm font-black ${mode === "password" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>E-mail e senha</button>
-        <button onClick={() => { setMode("code"); setError(""); }} className={`rounded-lg px-3 py-2 text-sm font-black ${mode === "code" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>Primeiro acesso</button>
-      </div>
-      {mode === "password" && <form onSubmit={signInEmail} className="space-y-4"><Field label="E-mail" type="email" value={email} onChange={setEmail} /><Field label="Senha" type="password" value={password} onChange={setPassword} /><Submit loading={loading}>Entrar</Submit></form>}
-      {mode === "code" && !otpSent && <form onSubmit={sendOtp} className="space-y-4"><p className="rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">Use esta opção se criou o cadastro pelo chatbot ou ainda não definiu uma senha.</p><Field label="E-mail confirmado no cadastro" type="email" value={email} onChange={setEmail} /><Submit loading={loading}>Enviar código</Submit></form>}
-      {mode === "code" && otpSent && !otpVerified && <form onSubmit={verifyOtp} className="space-y-4"><Field label="Código recebido por e-mail" value={otp} onChange={setOtp} inputMode="numeric" autoComplete="one-time-code" /><Submit loading={loading}>Confirmar código</Submit><button type="button" onClick={() => { setOtpSent(false); setOtp(""); }} className="w-full text-sm font-bold text-slate-500">Trocar e-mail</button></form>}
-      {mode === "code" && otpVerified && <form onSubmit={definePassword} className="space-y-4"><Field label="Crie uma senha" type="password" value={password} onChange={setPassword} /><Submit loading={loading}>Definir senha e entrar</Submit></form>}
-      {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
-      <p className="mt-7 text-center text-sm text-slate-600">Ainda não possui cadastro? <Link to="/cadastro" className="font-black text-emerald-800">Criar pela web</Link></p>
+    <ParticipantShell title="Entrar no meu cadastro" subtitle="Acesse ou cadastre sua empresa com seu e-mail de acesso à Elo.">
+      {!isFinishing && <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+        <button type="button" disabled={loading} aria-pressed={step === "login"} onClick={() => changeStep("login")} className={`rounded-lg px-3 py-2 text-sm font-black ${step === "login" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>E-mail e senha</button>
+        <button type="button" disabled={loading} aria-pressed={step !== "login"} onClick={() => { if (step === "login") changeStep("email"); }} className={`rounded-lg px-3 py-2 text-sm font-black ${step !== "login" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>Primeiro acesso</button>
+      </div>}
+      {step === "login" && <form onSubmit={signInEmail} className="space-y-4">
+        <Field label="E-mail" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <Field label="Senha" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+        <Submit loading={loading}>Entrar</Submit>
+      </form>}
+      {step === "email" && <form onSubmit={(event) => { event.preventDefault(); void sendOtp(); }} className="space-y-4">
+        <p className="rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">Confirme seu e-mail para acessar uma empresa já cadastrada ou começar um novo cadastro.</p>
+        <Field label="E-mail de acesso" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <Submit loading={loading}>Enviar código</Submit>
+      </form>}
+      {step === "code" && <form onSubmit={verifyOtp} className="space-y-4">
+        <p role="status" className="text-sm text-slate-600">Confira seu e-mail, inclusive a pasta de spam. Se não receber o código, solicite outro.</p>
+        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="one-time-code" />
+        <Submit loading={loading}>Confirmar código</Submit>
+        <div className="flex flex-wrap justify-between gap-3 text-sm font-bold text-emerald-800">
+          <button type="button" disabled={loading || resendSeconds > 0} onClick={() => void sendOtp()} className="disabled:text-slate-500">{resendSeconds > 0 ? `Reenviar em ${resendSeconds}s` : "Reenviar código"}</button>
+          <button type="button" disabled={loading} onClick={() => changeStep("email")}>Trocar e-mail</button>
+        </div>
+      </form>}
+      {step === "password" && <form onSubmit={definePassword} className="space-y-4">
+        <p role="status" className="text-sm text-slate-600">E-mail confirmado. Defina a senha que você usará para entrar na Elo.</p>
+        <Field label="Crie uma senha forte" type="password" value={password} onChange={setPassword} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
+        <PasswordRequirements password={password} />
+        <Field label="Confirme a senha" type="password" value={passwordConfirmation} onChange={setPasswordConfirmation} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
+        <Submit loading={loading}>Salvar senha e continuar</Submit>
+      </form>}
+      {step === "redirect" && <form onSubmit={(event) => { event.preventDefault(); void submit(redirectAfterFirstAccess); }}>
+        <Submit loading={loading}>Continuar para meu cadastro</Submit>
+      </form>}
+      {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
+      {step === "login" && <p className="mt-7 text-center text-sm text-slate-600">Ainda não possui cadastro? <Link to="/cadastro" className="font-black text-emerald-800">Criar pela web</Link></p>}
     </ParticipantShell>
   );
 }
 
-function Field({ label, value, onChange, type = "text", inputMode, autoComplete }: { label: string; value: string; onChange: (value: string) => void; type?: string; inputMode?: "tel" | "numeric"; autoComplete?: string }) {
-  return <label className="block text-sm font-bold text-slate-700">{label}<input required type={type} inputMode={inputMode} autoComplete={autoComplete} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-emerald-700" /></label>;
+function Field({ label, value, onChange, type = "text", inputMode, autoComplete, minLength }: { label: string; value: string; onChange: (value: string) => void; type?: string; inputMode?: "numeric"; autoComplete?: string; minLength?: number }) {
+  return <label className="block text-sm font-bold text-slate-700">{label}<input required type={type} inputMode={inputMode} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-emerald-700" /></label>;
 }
 
 function Submit({ loading, children }: { loading: boolean; children: string }) {
-  return <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-4 py-3 font-black text-white disabled:opacity-60">{loading && <Loader2 className="animate-spin" size={18} />}{children}</button>;
+  return <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-4 py-3 font-black text-white disabled:opacity-60">{loading && <Loader2 className="animate-spin" size={18} />}{children}</button>;
 }
-
