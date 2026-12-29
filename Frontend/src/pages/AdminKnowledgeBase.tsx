@@ -8,7 +8,6 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  ShieldCheck,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -131,8 +130,6 @@ export default function AdminKnowledgeBase() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [textDocument, setTextDocument] = useState("");
   const [search, setSearch] = useState("");
-  const [isCheckingAdmin, setIsCheckingAdmin] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingText, setIsSavingText] = useState(false);
@@ -190,51 +187,8 @@ export default function AdminKnowledgeBase() {
   }, []);
 
   useEffect(() => {
-    let mounted = true;
-
-    const checkAdmin = async () => {
-      if (!isSupabaseConfigured || !supabase) {
-        if (mounted) {
-          setIsAdmin(false);
-          setIsCheckingAdmin(false);
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const { data, error: adminError } = await supabase.rpc("rpc_admin_kb_is_admin");
-        if (adminError) throw adminError;
-
-        if (!mounted) return;
-        const allowed = data === true;
-        setIsAdmin(allowed);
-        setIsCheckingAdmin(false);
-
-        if (allowed) {
-          await loadData(scope);
-        } else {
-          setIsLoading(false);
-        }
-      } catch {
-        if (!mounted) return;
-        setIsAdmin(false);
-        setIsCheckingAdmin(false);
-        setIsLoading(false);
-      }
-    };
-
-    void checkAdmin();
-
-    return () => {
-      mounted = false;
-    };
-  }, [loadData, scope]);
-
-  useEffect(() => {
-    if (!isAdmin) return;
     void loadData(scope);
-  }, [isAdmin, loadData, scope]);
+  }, [loadData, scope]);
 
   useEffect(() => {
     if (!documents.some(hasWorkInProgress)) return;
@@ -396,27 +350,11 @@ export default function AdminKnowledgeBase() {
     }
   };
 
-  if (isCheckingAdmin || isLoading) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-[#091E42]">
         <Loader2 className="mr-3 animate-spin text-[#14FECC]" size={22} />
-        <span className="text-sm font-black uppercase tracking-[0.2em]">Carregando admin docs</span>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] px-6 py-10">
-        <div className="max-w-3xl mx-auto border border-red-100 bg-white p-8 shadow-sm">
-          <div className="flex items-center gap-3 text-red-700">
-            <ShieldCheck size={22} />
-            <h1 className="text-lg font-black">Acesso administrativo necessario</h1>
-          </div>
-          <p className="mt-3 text-sm font-medium text-[#44546F]">
-            Seu usuario nao possui o perfil admin_docs.
-          </p>
-        </div>
+        <span className="text-sm font-black uppercase tracking-[0.2em]">Carregando documentos...</span>
       </div>
     );
   }
