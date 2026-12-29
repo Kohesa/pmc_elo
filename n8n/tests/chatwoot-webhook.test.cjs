@@ -9,12 +9,12 @@ const workflowRoot = path.join(base, 'workflows');
 const webhook = JSON.parse(fs.readFileSync(path.join(workflowRoot, 'Infraestrutura - Chatwoot/Webhook Chatwoot - Elo Connect.json'), 'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const env = {
-  N8N_CHATWOOT_WEBHOOK_SECRET: 'test-only-secret',
-  N8N_CHATWOOT_ACCOUNT_ID: '1',
-  N8N_CHATWOOT_INBOX_IDS: '7,8',
-  N8N_CHATWOOT_BASE_URL: 'https://chatbot.kohesa.com.br',
-  N8N_CHATWOOT_API_TOKEN: 'test-only-token',
-  N8N_WHATSAPP_BUSINESS_PHONE_NUMBER: '5511000000000',
+  N8N_CHATWOOT_WEBHOOK_SECRET_Elo: 'test-only-secret',
+  N8N_CHATWOOT_ACCOUNT_ID_Elo: '1',
+  N8N_CHATWOOT_INBOX_IDS_Elo: '7,8',
+  N8N_CHATWOOT_BASE_URL_Elo: 'https://chatbot.kohesa.com.br',
+  N8N_CHATWOOT_API_TOKEN_Elo: 'test-only-token',
+  N8N_WHATSAPP_BUSINESS_PHONE_NUMBER_Elo: '5511000000000',
 };
 
 function fixture(channel = 'Channel::WebWidget') {
@@ -55,7 +55,7 @@ async function runCode(name, { item = { json: {} }, outputs = {}, variables = en
 
 function signed(body = fixture(), timestamp = String(Math.floor(Date.now() / 1000))) {
   const raw = Buffer.from(JSON.stringify(body));
-  const digest = crypto.createHmac('sha256', env.N8N_CHATWOOT_WEBHOOK_SECRET)
+  const digest = crypto.createHmac('sha256', env.N8N_CHATWOOT_WEBHOOK_SECRET_Elo)
     .update(timestamp + '.').update(raw).digest('hex');
   return {
     raw,
@@ -174,15 +174,15 @@ test('webhook e saídas usam somente o contrato Chatwoot', () => {
       const url = String(node.parameters?.url || '');
       if (!url.includes('/conversations/')) continue;
       sends += 1;
-      assert.match(url, /N8N_CHATWOOT_BASE_URL/);
+      assert.match(url, /N8N_CHATWOOT_BASE_URL_Elo/);
       assert.match(url, /account_id/);
       assert.match(url, /conversation_id/);
       const headers = JSON.stringify(node.parameters.headerParameters);
-      assert.match(headers, /N8N_CHATWOOT_API_TOKEN/);
+      assert.match(headers, /N8N_CHATWOOT_API_TOKEN_Elo/);
       assert.match(headers, /api_access_token/);
       assert.doesNotMatch(headers, /Authorization|Bearer/);
       assert.match(node.parameters.jsonBody, /"message_type": "outgoing"/);
-      assert.match(node.parameters.jsonBody, /"content_type": "text"/);
+      assert.match(node.parameters.jsonBody, /"content_type": (?:"text"|{{ JSON\.stringify\(\$json\.content_type \|\| "text"\) }})/);
     }
   }
   assert.ok(sends > 0, 'nenhum nó de envio ao Chatwoot foi encontrado');

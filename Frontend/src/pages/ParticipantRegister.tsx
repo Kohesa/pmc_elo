@@ -12,7 +12,7 @@ const emptyForm = {
   nome: "", nome_preferido: "", empresa_nome: "", empresa_responsavel: "", empresa_descricao: "", setor: "",
   site: "", instagram: "", linkedin: "", servico_nome: "", servico_descricao: "",
   telefone: "", empresa_telefone: "", empresa_email: "",
-  autoriza_publicacao: true, publicar_responsavel: false, publicar_telefone: false, publicar_email: false, aceita_termos: false,
+  autoriza_publicacao: false, publicar_responsavel: false, publicar_telefone: false, aceita_termos: false,
 };
 
 export default function ParticipantRegister() {
@@ -42,7 +42,7 @@ export default function ParticipantRegister() {
       const { data: current, error: profileError } = await supabase.rpc("rpc_meu_cadastro");
       if (profileError) throw profileError;
       if (!active) return;
-      const profile = current as { cadastrado?: boolean; cadastro?: { nome?: string; nome_preferido?: string; telefone?: string }; empresa?: { nome?: string; responsavel_contato?: string | null; responsavel_publico?: string | null; publicar_responsavel?: boolean; descricao_negocio?: string; setor?: string; links_publicos?: Array<{ tipo?: string; url?: string }>; publicado?: boolean; telefone_contato?: string | null; email_contato?: string | null; telefone_publico?: string | null; email_publico?: string | null }; servicos?: Array<{ nome?: string; descricao?: string }> } | null;
+      const profile = current as { cadastrado?: boolean; cadastro?: { nome?: string; nome_preferido?: string; telefone?: string }; empresa?: { nome?: string; responsavel_contato?: string | null; responsavel_publico?: string | null; publicar_responsavel?: boolean; descricao_negocio?: string; setor?: string; site?: string; instagram?: string; linkedin?: string; links_publicos?: Array<{ tipo?: string; url?: string }>; publicado?: boolean; telefone_contato?: string | null; email_contato?: string | null; telefone_publico?: string | null; email_publico?: string | null }; servicos?: Array<{ nome?: string; descricao?: string }> } | null;
       if (profile?.cadastrado) {
         setHasCompany(Boolean(profile.empresa));
         const links = profile.empresa?.links_publicos || [];
@@ -56,15 +56,14 @@ export default function ParticipantRegister() {
           empresa_responsavel: profile.empresa?.responsavel_contato || profile.empresa?.responsavel_publico || "",
           empresa_descricao: profile.empresa?.descricao_negocio || "",
           setor: profile.empresa?.setor || "",
-          site: link("site"), instagram: link("instagram"), linkedin: link("linkedin"),
+          site: profile.empresa?.site ?? link("site"), instagram: profile.empresa?.instagram ?? link("instagram"), linkedin: profile.empresa?.linkedin ?? link("linkedin"),
           servico_nome: service?.nome || "", servico_descricao: service?.descricao || "",
           telefone: profile.cadastro?.telefone || "",
           empresa_telefone: profile.empresa?.telefone_contato || profile.empresa?.telefone_publico || "",
           empresa_email: profile.empresa?.email_contato || profile.empresa?.email_publico || "",
           autoriza_publicacao: profile.empresa?.publicado ?? emptyForm.autoriza_publicacao,
-          publicar_responsavel: profile.empresa?.publicar_responsavel ?? Boolean(profile.empresa?.responsavel_publico),
-          publicar_telefone: Boolean(profile.empresa?.telefone_publico),
-          publicar_email: Boolean(profile.empresa?.email_publico),
+          publicar_responsavel: Boolean(profile.empresa?.publicado && profile.empresa.publicar_responsavel),
+          publicar_telefone: Boolean(profile.empresa?.publicado && profile.empresa.telefone_publico),
           aceita_termos: Boolean(profile.empresa),
         });
       }
@@ -178,10 +177,43 @@ export default function ParticipantRegister() {
           <input type="email" value={email} readOnly className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-normal" />
         </label>}
         <Group title="Você"><Text label="Nome completo" value={form.nome} setValue={(value) => setForm({ ...form, nome: value })} /><Text label="Como prefere ser chamado(a)" required={false} value={form.nome_preferido} setValue={(value) => setForm({ ...form, nome_preferido: value })} /><Text label="Telefone privado com DDD (opcional)" required={false} value={form.telefone} setValue={(value) => setForm({ ...form, telefone: value })} inputMode="tel" help="Este telefone fica privado e, depois de cadastrado, não pode ser substituído." /></Group>
-        <Group title="Empresa"><Text label="Nome da empresa" value={form.empresa_nome} setValue={(value) => setForm({ ...form, empresa_nome: value })} /><Text label="Nome do responsável público (opcional)" required={false} value={form.empresa_responsavel} setValue={(value) => setForm({ ...form, empresa_responsavel: value })} help="Informe somente se quiser associar publicamente uma pessoa à empresa. A publicação será autorizada separadamente abaixo." /><Area label="O que a empresa faz e quais problemas resolve" value={form.empresa_descricao} setValue={(value) => setForm({ ...form, empresa_descricao: value })} /><Text label="Setor ou categoria" value={form.setor} setValue={(value) => setForm({ ...form, setor: value })} /></Group>
-        <Group title="Contatos da empresa"><Text label="Telefone comercial com DDD" required={false} value={form.empresa_telefone} setValue={(value) => setForm({ ...form, empresa_telefone: value })} inputMode="tel" autoComplete="tel" /><Text label="E-mail comercial" required={false} type="email" value={form.empresa_email} setValue={(value) => setForm({ ...form, empresa_email: value })} autoComplete="email" /><Text label="Site" required={false} value={form.site} setValue={(value) => setForm({ ...form, site: value })} /><Text label="Instagram" required={false} value={form.instagram} setValue={(value) => setForm({ ...form, instagram: value })} /><Text label="LinkedIn" required={false} value={form.linkedin} setValue={(value) => setForm({ ...form, linkedin: value })} /></Group>
+        <Group title="Empresa">
+          <Text label="Nome da empresa" value={form.empresa_nome} setValue={(value) => setForm({ ...form, empresa_nome: value })} />
+          <Text label="Nome do responsável público (opcional)" required={false} value={form.empresa_responsavel} setValue={(value) => setForm({ ...form, empresa_responsavel: value, publicar_responsavel: !!value.trim() && form.publicar_responsavel })} help="Informe somente se quiser associar publicamente uma pessoa à empresa. A publicação será autorizada separadamente abaixo." />
+          <Area label="O que a empresa faz e quais problemas resolve" value={form.empresa_descricao} setValue={(value) => setForm({ ...form, empresa_descricao: value })} />
+          <Text label="Setor ou categoria" value={form.setor} setValue={(value) => setForm({ ...form, setor: value })} />
+        </Group>
+        <Group title="Contatos da empresa">
+          <Text label="Telefone comercial com DDD" required={false} value={form.empresa_telefone} setValue={(value) => setForm({ ...form, empresa_telefone: value, publicar_telefone: !!value.trim() && form.publicar_telefone })} inputMode="tel" autoComplete="off" />
+          <Text label="E-mail comercial" required={false} type="email" value={form.empresa_email} setValue={(value) => setForm({ ...form, empresa_email: value })} autoComplete="off" help="O e-mail comercial e o site ficam fora das indicações." />
+          <Text label="Site" required={false} value={form.site} setValue={(value) => setForm({ ...form, site: value })} />
+          <Text label="Instagram" required={false} value={form.instagram} setValue={(value) => setForm({ ...form, instagram: value })} help="Use @perfil ou o link completo do perfil." />
+          <Text label="LinkedIn" required={false} value={form.linkedin} setValue={(value) => setForm({ ...form, linkedin: value })} help="Cole o link completo do perfil ou da página." />
+        </Group>
         <Group title="Serviço principal"><Text label="Nome do serviço" value={form.servico_nome} setValue={(value) => setForm({ ...form, servico_nome: value })} /><Area label="Descrição e problemas que resolve" value={form.servico_descricao} setValue={(value) => setForm({ ...form, servico_descricao: value })} /></Group>
-        <Group title="Publicação"><Check checked={form.autoriza_publicacao} setChecked={(value) => setForm({ ...form, autoriza_publicacao: value })}>Autorizo a publicação da empresa e do serviço nas pesquisas da Elo.</Check>{form.autoriza_publicacao && <>{form.empresa_responsavel.trim() && <Check checked={form.publicar_responsavel} setChecked={(value) => setForm({ ...form, publicar_responsavel: value })}>Exibir o nome do responsável nas pesquisas da Elo.</Check>}<Check checked={form.publicar_telefone} setChecked={(value) => setForm({ ...form, publicar_telefone: value })}>Exibir o telefone comercial da empresa nas pesquisas.</Check><Check checked={form.publicar_email} setChecked={(value) => setForm({ ...form, publicar_email: value })}>Exibir o e-mail comercial da empresa nas pesquisas.</Check></>}</Group>
+        <Group title="Publicação">
+          <p className="text-sm leading-6 text-slate-600">
+            Ao publicar, a Elo mostra a empresa, o serviço e os perfis de Instagram e LinkedIn informados.
+            Se já houver Facebook, YouTube ou TikTok no cadastro, esses perfis também aparecem.
+            O telefone privado e o e-mail de acesso ficam sempre privados.
+          </p>
+          <Check checked={form.autoriza_publicacao} setChecked={(value) => setForm({
+            ...form, autoriza_publicacao: value,
+            publicar_responsavel: value && form.publicar_responsavel,
+            publicar_telefone: value && form.publicar_telefone,
+          })}>Autorizo a publicação da empresa e do serviço nas pesquisas da Elo.</Check>
+          {form.autoriza_publicacao && form.empresa_responsavel.trim() &&
+            <Check checked={form.publicar_responsavel} setChecked={(value) => setForm({ ...form, publicar_responsavel: value })}>
+              Exibir o nome do responsável nas indicações.
+            </Check>}
+          {form.autoriza_publicacao && form.empresa_telefone.trim() &&
+            <Check checked={form.publicar_telefone} setChecked={(value) => setForm({ ...form, publicar_telefone: value })}>
+              Exibir o telefone comercial nas indicações.
+            </Check>}
+          <p className="text-sm leading-6 text-slate-600">
+            Para retirar a empresa das indicações, desmarque a autorização e salve. Seu cadastro será mantido.
+          </p>
+        </Group>
         <Check checked={form.aceita_termos} setChecked={(value) => setForm({ ...form, aceita_termos: value })}>Li e aceito os <Link to="/terms" target="_blank" className="font-black underline">Termos de Uso</Link> e a <Link to="/privacy" target="_blank" className="font-black underline">Política de Privacidade</Link>.</Check>
         <Submit loading={loading}>{authenticated ? (hasCompany ? "Salvar alterações" : "Cadastrar empresa") : "Salvar e continuar"}</Submit>
       </form>}
