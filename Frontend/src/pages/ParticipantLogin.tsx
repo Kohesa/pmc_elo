@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import ParticipantShell from "../components/ParticipantShell";
 import PasswordRequirements from "../components/PasswordRequirements";
@@ -197,7 +197,7 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
         <p role="status" className="text-sm text-slate-600">E-mail confirmado. Defina a senha que você usará para entrar na Elo.</p>
         <Field label="Crie uma senha forte" type="password" value={password} onChange={setPassword} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
         <PasswordRequirements password={password} />
-        <Field label="Confirme a senha" type="password" value={passwordConfirmation} onChange={setPasswordConfirmation} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
+        <Field label="Confirme a senha" type="password" confirmation value={passwordConfirmation} onChange={setPasswordConfirmation} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
         <Submit loading={loading}>{recovery ? "Redefinir senha" : "Salvar senha e continuar"}</Submit>
       </form>}
       {step === "redirect" && <form onSubmit={(event) => { event.preventDefault(); void submit(redirectAfterFirstAccess); }}>
@@ -210,8 +210,52 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
   );
 }
 
-function Field({ label, value, onChange, type = "text", autoComplete, minLength }: { label: string; value: string; onChange: (value: string) => void; type?: string; autoComplete?: string; minLength?: number }) {
-  return <label className="block text-sm font-bold text-slate-700">{label}<input required type={type} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-emerald-700" /></label>;
+type FieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type: "email" | "password";
+  autoComplete: string;
+  minLength?: number;
+  confirmation?: boolean;
+};
+
+function Field({ label, value, onChange, type, autoComplete, minLength, confirmation }: FieldProps) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const isPassword = type === "password";
+  const action = `${visible ? "Ocultar" : "Mostrar"} ${confirmation ? "confirmação de senha" : "senha"}`;
+  const Icon = visible ? EyeOff : Eye;
+
+  return (
+    <div className="text-sm font-bold text-slate-700">
+      <label className="block" htmlFor={id}>{label}</label>
+      <div className="relative mt-1.5">
+        <input
+          id={id}
+          required
+          type={isPassword && visible ? "text" : type}
+          autoComplete={autoComplete}
+          minLength={minLength}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`w-full rounded-xl border border-slate-200 py-3 pl-4 font-normal outline-none focus:border-emerald-700 ${isPassword ? "pr-12 [&::-ms-reveal]:hidden" : "pr-4"}`}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-label={action}
+            aria-controls={id}
+            title={action}
+            onClick={() => setVisible((current) => !current)}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-xl text-slate-500 hover:text-blue-800 focus-visible:text-blue-800"
+          >
+            <Icon size={19} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function Submit({ loading, children }: { loading: boolean; children: string }) {
