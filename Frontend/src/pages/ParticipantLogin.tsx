@@ -74,7 +74,7 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
     event.preventDefault();
     void submit(async () => {
       if (!auth) return setError("O serviço de acesso está indisponível no momento.");
-      if (otp.length !== 6) return setError("Digite os seis dígitos do código.");
+      if (!/^\d{6,10}$/.test(otp)) return setError("Digite o código completo que você recebeu por e-mail.");
       const { data, error: verifyError } = await auth.verifyOtp({ email, token: otp, type: recovery ? "recovery" : "email" });
       if (verifyError || !data.session) {
         return setError(participantAuthError(verifyError ?? {}, "Não foi possível confirmar o código. Confira os dígitos ou solicite outro."));
@@ -162,7 +162,7 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
       </form>}
       {step === "code" && <form onSubmit={verifyOtp} className="space-y-4">
         <p role="status" className="text-sm text-slate-600">{recovery ? "Se houver uma conta com este e-mail, você receberá um código para redefinir a senha." : "Confira seu e-mail para obter o código de acesso."} Verifique também a pasta de spam.</p>
-        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" />
+        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, ""))} inputMode="numeric" autoComplete="one-time-code" />
         <Submit loading={loading}>Confirmar código</Submit>
         <div className="flex flex-wrap justify-between gap-3 text-sm font-bold text-emerald-800">
           <button type="button" disabled={loading || resendSeconds > 0} onClick={() => void sendOtp()} className="disabled:text-slate-500">{resendSeconds > 0 ? `Reenviar em ${resendSeconds}s` : "Reenviar código"}</button>

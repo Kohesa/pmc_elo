@@ -156,7 +156,7 @@ export default function ParticipantRegister() {
       {step === "account" && confirmEmail && <form onSubmit={confirmSignup} className="space-y-4">
         <Notice>Confira seu e-mail para confirmar o cadastro. Se já tiver uma conta, entre pelo acesso da Elo.</Notice>
         <label className="block text-sm font-bold">Código de confirmação
-          <input className="mt-2 w-full rounded-xl border p-3" name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} pattern="[0-9]{6}" />
+          <input className="mt-2 w-full rounded-xl border p-3" name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,10}" />
         </label>
         <Submit loading={loading}>Confirmar e salvar cadastro</Submit>
         <Link to="/entrar" className="block text-center font-bold">Entrar na minha conta</Link>

@@ -79,7 +79,7 @@ export default function ParticipantCredentials({ user, onChange }: Props) {
         }
     })}>
       <label className={label}>Código do e-mail {which} <span className="break-all font-normal">({email})</span>
-        <input className={field} name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} />
+        <input className={field} name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,10}" />
       </label>
       <button className={button} disabled={busy}>Confirmar e-mail {which}</button>
     </form>;

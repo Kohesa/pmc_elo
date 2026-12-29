@@ -14,10 +14,10 @@ function check(ok: boolean) {
   if (!ok) throw new Error("Falha na verificação do hook");
 }
 
-async function run(action: string, options: { tamper?: boolean; status?: number; single?: boolean } = {}) {
+async function run(action: string, options: { tamper?: boolean; status?: number; single?: boolean; token?: string } = {}) {
   const body = JSON.stringify({
     user: { email: "atual@example.com", new_email: "novo@example.com" },
-    email_data: { email_action_type: action, token: "012345", token_new: options.single ? "" : "654321" },
+    email_data: { email_action_type: action, token: options.token ?? "012345", token_new: options.single ? "" : "654321" },
   });
   const id = "msg_test";
   const now = new Date();
@@ -58,6 +58,17 @@ Deno.test("primeiro acesso e recuperação usam o código original, inclusive ze
     const html = r.messages.get("atual@example.com")!;
     check(html.includes("012345") && html.includes("Elo Connect") && !html.includes("654321"));
     check(html.includes("Redefina sua senha") === (type === "recovery"));
+  }
+});
+
+Deno.test("recuperação envia o código inteiro de 6 a 10 dígitos e rejeita formatos inválidos antes do Graph", async () => {
+  for (const token of ["012345", "0123456", "01234567", "012345678", "0123456789"]) {
+    const r = await run("recovery", { token });
+    check(r.response.ok && r.messages.get("atual@example.com")!.includes(">" + token + "</p>"));
+  }
+  for (const token of ["", "12345", "12345678901", "12345a"]) {
+    const r = await run("recovery", { token });
+    check(r.response.status === 500 && !r.logins && !r.messages.size);
   }
 });
 

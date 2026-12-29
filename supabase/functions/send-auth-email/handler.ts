@@ -2,6 +2,11 @@ import { Webhook } from "npm:standardwebhooks@1.0.0";
 
 type Env = (name: string) => string | undefined;
 type Http = (url: string, init: RequestInit) => Promise<Response>;
+class TemplateError extends Error {
+  constructor(reason: "evento_incompleto" | "destinatario_ausente" | "acao_desconhecida" | "codigo_invalido" | "troca_incompleta") {
+    super(reason);
+  }
+}
 type Payload = {
   user: { email: string; new_email?: string };
   email_data: { email_action_type: string; token: string; token_new?: string; token_hash?: string };
@@ -21,10 +26,11 @@ function escapeHtml(value: string) {
 }
 
 function messages({ user, email_data: data }: Payload, env: Env) {
+  if (!user || !data) throw new TemplateError("evento_incompleto");
   const brand = env("AUTH_EMAIL_BRAND_NAME")?.trim() || "Elo Connect";
   const support = env("AUTH_EMAIL_SUPPORT_EMAIL")?.trim();
   function mail(to: string, title: string, instruction: string, action: string) {
-    if (!to) throw new Error("destinatario");
+    if (!to) throw new TemplateError("destinatario_ausente");
     const content = `<!doctype html><html lang="pt-BR"><body style="background:#eef3ff;font:16px/1.6 Arial,sans-serif;color:#102143;padding:20px">
       <div style="max-width:510px;margin:auto;background:white;border-radius:16px;padding:28px">
       <strong style="color:#2046b0">${escapeHtml(brand)}</strong>
@@ -43,14 +49,14 @@ function messages({ user, email_data: data }: Payload, env: Env) {
       `<a href="${escapeHtml(link.href)}">Aceitar convite</a>`)];
   }
   const template = templates.get(data.email_action_type);
-  if (!template) throw new Error("acao");
+  if (!template) throw new TemplateError("acao_desconhecida");
   function code(to: string, token: string) {
-    if (!/^\d{6}$/.test(token)) throw new Error("codigo");
+    if (typeof token !== "string" || !/^\d{6,10}$/.test(token)) throw new TemplateError("codigo_invalido");
     return mail(to, template![0], template![1], token);
   }
   if (data.email_action_type === "email_change") {
     // A Elo exige a confirmação das duas caixas. Nunca encaminhar um código à outra.
-    if (!user.new_email || !data.token_new || user.email === user.new_email) throw new Error("troca");
+    if (!user.new_email || !data.token_new || user.email === user.new_email) throw new TemplateError("troca_incompleta");
     return [code(user.email, data.token), code(user.new_email, data.token_new)];
   }
   return [code(user.email, data.token)];
@@ -118,7 +124,16 @@ export async function handle(request: Request, env: Env, http: Http): Promise<Re
   } catch (error) {
     // Nunca registrar payload, tokens, destinatários ou o corpo de erros do Graph.
     const status = error instanceof Error && /^\d{3}$/.test(error.message) ? Number(error.message) : undefined;
-    console.error("send-auth-email", { stage, status });
+    if (error instanceof TemplateError) {
+      const data = payload?.email_data;
+      console.error("send-auth-email", {
+        stage, motivo: error.message,
+        acao: data && templates.has(data.email_action_type) ? data.email_action_type : "outra",
+        tamanho_codigo: typeof data?.token === "string" ? data.token.length : null,
+      });
+    } else {
+      console.error("send-auth-email", { stage, status });
+    }
     return failure(500);
   }
 }
