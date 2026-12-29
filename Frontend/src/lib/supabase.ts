@@ -14,3 +14,17 @@ export const supabase = supabaseUrl && supabaseAnonKey
   : null;
 
 export const isSupabaseConfigured = supabase !== null;
+
+// A verificação de recuperação cria uma sessão. Não a persistir nem substituir
+// a sessão do participante em outras abas enquanto ele redefine a senha.
+export function createRecoveryAuth() {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      storageKey: "elo-recovery-" + crypto.randomUUID(),
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      persistSession: false,
+    },
+  }).auth;
+}

@@ -13,8 +13,7 @@ supabase/.env.functions
 supabase/functions/.env
 supabase/seed.sql
 .claude
-CLAUDE.md
-planodesenvolvimento.md
+*.md
 
 Frontend/node_modules/
 node_modules/

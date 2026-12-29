@@ -80,4 +80,26 @@ BEGIN
 END;
 $$;
 
+RESET ROLE;
+DO $$
+DECLARE
+  v_empresa jsonb;
+  v_user uuid := '29e10000-0000-4000-8000-000000000001';
+  v_cadastro uuid := '29e20000-0000-4000-8000-000000000001';
+BEGIN
+  SELECT to_jsonb(e) INTO STRICT v_empresa FROM private.empresas e WHERE cadastro_responsavel_id = v_cadastro;
+  UPDATE auth.users SET email_change = 'elo-novo@example.com' WHERE id = v_user;
+  IF NOT EXISTS (SELECT 1 FROM private.cadastro WHERE id = v_cadastro AND email_hash = private.hash_value('elo-teste-legado@example.com')) THEN
+    RAISE EXCEPTION 'Alteração pendente mudou o e-mail de acesso';
+  END IF;
+  UPDATE auth.users SET email = email_change, email_change = '' WHERE id = v_user;
+  IF NOT EXISTS (SELECT 1 FROM private.cadastro WHERE id = v_cadastro AND auth_user_id = v_user
+      AND email_hash = private.hash_value('elo-novo@example.com')
+      AND private.decrypt_value(email_enc) = 'elo-novo@example.com')
+    OR NOT EXISTS (SELECT 1 FROM private.empresas e WHERE to_jsonb(e) = v_empresa) THEN
+    RAISE EXCEPTION 'A troca alterou o vínculo, o contato comercial ou não atualizou a identidade privada';
+  END IF;
+END;
+$$;
+
 ROLLBACK;

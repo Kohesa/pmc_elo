@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import ConnectLogo from "./ConnectLogo";
 import EloAnimatedBackground from "./EloAnimatedBackground";
 
 export default function ParticipantShell({
@@ -20,11 +21,7 @@ export default function ParticipantShell({
       <EloAnimatedBackground />
 
       <header className="participant-portal__header">
-        <Link className="connect-brand participant-brand" to="/" aria-label="Connect — Conectando pessoas, fé e propósitos">
-          <span className="connect-brand__wordmark">CONNECT</span>
-          <img className="connect-brand__symbol" src="/elo-landing/4a63e.png" alt="" />
-          <span className="connect-brand__subtitle">CONECTANDO PESSOAS, FÉ E PROPÓSITOS</span>
-        </Link>
+        <ConnectLogo />
         <Link to="/" className="participant-portal__back">← {backLabel}</Link>
       </header>
 

@@ -26,6 +26,7 @@ export default function ParticipantRegister() {
   const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const [hasCompany, setHasCompany] = useState(false);
   const [requiresFirstAccess, setRequiresFirstAccess] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [loading, setLoading] = useState(false); const [error, setError] = useState("");
 
   useEffect(() => {
@@ -112,19 +113,56 @@ export default function ParticipantRegister() {
     const normalizedEmail = email.trim().toLowerCase();
     const { data, error: signupError } = await supabase.auth.signUp({ email: normalizedEmail, password });
     setLoading(false);
-    if (signupError?.code === "user_already_exists" || signupError?.code === "email_exists" || (!signupError && !data.session)) {
+    if (signupError?.code === "user_already_exists" || signupError?.code === "email_exists") {
       setRequiresFirstAccess(true);
       return setError("Acesse sua conta ou confirme seu e-mail em Primeiro acesso para continuar.");
     }
     if (signupError) return setError(participantAuthError(signupError, "Não foi possível criar a conta. Tente novamente."));
+    if (!data.session) {
+      setPassword("");
+      setPasswordConfirmation("");
+      setConfirmEmail(normalizedEmail);
+      return;
+    }
     setAuthenticated(true);
     await persistRegistration();
+  };
+
+  const confirmSignup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = String(new FormData(event.currentTarget).get("code") || "");
+      const { data, error } = await supabase.auth.verifyOtp({ email: confirmEmail, token, type: "signup" });
+      if (error || !data.session) {
+        return setError(participantAuthError(error ?? {}, "Não foi possível confirmar o e-mail. Verifique o código e tente novamente."));
+      }
+      setEmail(confirmEmail);
+      setConfirmEmail("");
+      setAuthenticated(true);
+      await persistRegistration();
+    } catch {
+      setError("Não foi possível concluir a confirmação. Confira sua conexão e tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <ParticipantShell title="Cadastro na Elo" subtitle="Os dados de autenticação ficam privados. A empresa e o serviço só entram na pesquisa com autorização expressa.">
       {!authenticated && !checkingSession && <StepIndicator step={step} />}
-      {step === "account" && <form onSubmit={createAccount} className="space-y-4">
+      {step === "account" && confirmEmail && <form onSubmit={confirmSignup} className="space-y-4">
+        <Notice>Confira seu e-mail para confirmar o cadastro. Se já tiver uma conta, entre pelo acesso da Elo.</Notice>
+        <label className="block text-sm font-bold">Código de confirmação
+          <input className="mt-2 w-full rounded-xl border p-3" name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} pattern="[0-9]{6}" />
+        </label>
+        <Submit loading={loading}>Confirmar e salvar cadastro</Submit>
+        <Link to="/entrar" className="block text-center font-bold">Entrar na minha conta</Link>
+        {!loading && <Back onClick={() => { setError(""); setConfirmEmail(""); }}>Voltar e solicitar outro código</Back>}
+      </form>}
+      {step === "account" && !confirmEmail && <form onSubmit={createAccount} className="space-y-4">
         <Notice>Seus dados foram mantidos nesta página. Agora crie o login que será usado para acessar e editar o cadastro.</Notice>
         <Text label="E-mail de acesso" type="email" value={email} setValue={setEmail} autoComplete="email" />
         <Text label="Crie uma senha forte" type="password" value={password} setValue={setPassword} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />

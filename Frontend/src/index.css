@@ -127,54 +127,36 @@ body.elo-landing-active {
 
 .elo-landing__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
+  gap: 16px;
   height: 120px;
   margin-inline: 5.278%;
   border-bottom: 1px solid rgb(255 255 255 / 9%);
 }
 
 .connect-brand {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 34px;
-  grid-template-rows: 40px 20px;
-  align-items: center;
-  width: max-content;
-  margin-top: 28px;
-  color: #fff;
-  text-decoration: none;
+  display: block;
+  width: clamp(160px, 48vw, 264px);
+  min-width: 0;
 }
 
-.connect-brand__wordmark {
-  font-size: 34px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.065em;
+.connect-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.connect-brand__symbol {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  filter: drop-shadow(0 0 9px rgb(64 125 255 / 38%));
-}
-
-.connect-brand__subtitle {
-  grid-column: 1 / -1;
-  align-self: start;
-  color: #ffffff;
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.045em;
-  white-space: nowrap;
+.connect-brand:focus-visible {
+  outline: 3px solid #8cdfff;
+  outline-offset: 5px;
 }
 
 .elo-landing__nav {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 40px;
-  margin-top: 36px;
 }
 
 .elo-landing__nav a {
@@ -516,32 +498,10 @@ body.elo-landing-active {
   .elo-landing__header {
     height: 92px;
     margin-inline: 16px;
-    align-items: center;
-  }
-
-  .connect-brand {
-    grid-template-columns: auto 22px;
-    grid-template-rows: 28px 13px;
-    margin-top: 0;
-  }
-
-  .connect-brand__wordmark {
-    font-size: 22px;
-  }
-
-  .connect-brand__symbol {
-    width: 22px;
-    height: 22px;
-  }
-
-  .connect-brand__subtitle {
-    font-size: 5.3px;
-    letter-spacing: 0.025em;
   }
 
   .elo-landing__nav {
     gap: 10px;
-    margin-top: 0;
   }
 
   .elo-landing__nav a {
@@ -671,35 +631,13 @@ body.elo-landing-active {
 
 @media (max-width: 430px) {
   .elo-landing__header {
-    align-items: center;
     height: 76px;
     margin-inline: 12px;
-  }
-
-  .connect-brand {
-    grid-template-columns: auto 20px;
-    grid-template-rows: 25px 11px;
-    margin-top: 0;
-  }
-
-  .connect-brand__wordmark {
-    font-size: 20px;
-  }
-
-  .connect-brand__symbol {
-    width: 20px;
-    height: 20px;
-  }
-
-  .connect-brand__subtitle {
-    display: block;
-    font-size: 4.3px;
-    letter-spacing: 0;
+    gap: 12px;
   }
 
   .elo-landing__nav {
     gap: 7px;
-    margin-top: 0;
   }
 
   .elo-landing__nav a {
@@ -746,24 +684,6 @@ body.elo-landing-active {
 @media (max-width: 360px) {
   .elo-landing__header {
     margin-inline: 10px;
-  }
-
-  .connect-brand {
-    grid-template-columns: auto 18px;
-    grid-template-rows: 23px 10px;
-  }
-
-  .connect-brand__wordmark {
-    font-size: 18px;
-  }
-
-  .connect-brand__symbol {
-    width: 18px;
-    height: 18px;
-  }
-
-  .connect-brand__subtitle {
-    font-size: 3.8px;
   }
 
   .elo-landing__nav {
@@ -837,11 +757,8 @@ body.elo-landing-active {
   gap: 22px;
 }
 
-.admin-portal__brand {
-  flex: 0 0 auto;
-  margin: 0;
-  transform: scale(0.72);
-  transform-origin: left center;
+.admin-portal__header-inner .connect-brand {
+  max-width: 184px;
 }
 
 .admin-portal__context {
@@ -1045,10 +962,6 @@ body.elo-landing-active {
     padding: 18px 0;
   }
 
-  .admin-portal__brand {
-    transform: scale(0.68);
-  }
-
   .admin-portal__context {
     flex: 1;
   }
@@ -1101,6 +1014,7 @@ body.elo-landing-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   max-width: 1120px;
   height: 105px;
   margin: 0 auto;
@@ -1108,14 +1022,13 @@ body.elo-landing-active {
   border-bottom: 1px solid rgb(255 255 255 / 10%);
 }
 
-.participant-brand {
-  margin-top: 0;
-  transform: scale(0.86);
-  transform-origin: left center;
+.participant-portal__header .connect-brand {
+  max-width: 224px;
 }
 
 .participant-portal__back {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   min-height: 42px;
   padding: 0 16px;
@@ -1290,10 +1203,6 @@ body.elo-landing-active {
   .participant-portal__header {
     height: 84px;
     padding: 0 16px;
-  }
-
-  .participant-brand {
-    transform: scale(0.68);
   }
 
   .participant-portal__back {

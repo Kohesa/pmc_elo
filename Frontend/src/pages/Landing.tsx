@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import ConnectLogo from "../components/ConnectLogo";
 import EloAnimatedBackground from "../components/EloAnimatedBackground";
 
 const steps = [
@@ -13,7 +14,7 @@ const steps = [
     number: "02",
     icon: "/elo-landing/1e49f.svg",
     title: "A Elo encontra",
-    description: "Ela busca quem pode ajudar entre as empresas cadastradas na nossa comunidade.",
+    description: "Ela busca quem pode te ajudar entre as empresas cadastradas na nossa comunidade.",
     featured: true,
   },
   {
@@ -38,11 +39,7 @@ export default function Landing() {
       <EloAnimatedBackground />
 
       <header className="elo-landing__header">
-        <Link className="connect-brand" to="/" aria-label="Connect — Conectando pessoas, fé e propósitos">
-          <span className="connect-brand__wordmark">CONNECT</span>
-          <img className="connect-brand__symbol" src="/elo-landing/4a63e.png" alt="" />
-          <span className="connect-brand__subtitle">CONECTANDO PESSOAS, FÉ E PROPÓSITOS</span>
-        </Link>
+        <ConnectLogo />
 
         <nav className="elo-landing__nav" aria-label="Acesso">
           <Link className="elo-landing__login" to="/entrar">Login</Link>

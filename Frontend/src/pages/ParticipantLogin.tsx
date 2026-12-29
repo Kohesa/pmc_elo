@@ -1,18 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import ParticipantShell from "../components/ParticipantShell";
 import PasswordRequirements from "../components/PasswordRequirements";
-import { PASSWORD_MIN_LENGTH, participantAuthError, validateStrongPassword } from "../lib/participant";
-import { supabase } from "../lib/supabase";
+import { PASSWORD_MIN_LENGTH, RESEND_SECONDS, participantAuthError, validateStrongPassword } from "../lib/participant";
+import { createRecoveryAuth, supabase } from "../lib/supabase";
 
-const RESEND_SECONDS = 60;
-
-export default function ParticipantLogin() {
+export default function ParticipantLogin({ recovery = false }: { recovery?: boolean }) {
+  const { state } = useLocation();
+  const [recoveryAuth] = useState(() => recovery ? createRecoveryAuth() : null);
+  const auth = recovery ? recoveryAuth : supabase?.auth;
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [step, setStep] = useState<"login" | "email" | "code" | "password" | "redirect">(
-    params.has("primeiro-acesso") ? "email" : "login",
+    recovery || params.has("primeiro-acesso") ? "email" : "login",
   );
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
@@ -54,13 +55,12 @@ export default function ParticipantLogin() {
   };
 
   const sendOtp = () => submit(async () => {
-    if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
+    if (!auth) return setError("O serviço de acesso está indisponível no momento.");
     const normalizedEmail = email.trim().toLowerCase();
-    const { error: requestError } = await supabase.auth.signInWithOtp({
-      email: normalizedEmail,
-      options: { shouldCreateUser: true },
-    });
-    if (requestError) {
+    const { error: requestError } = recovery
+      ? await auth.resetPasswordForEmail(normalizedEmail)
+      : await auth.signInWithOtp({ email: normalizedEmail, options: { shouldCreateUser: true } });
+    if (requestError && !(recovery && requestError.code === "user_not_found")) {
       return setError(participantAuthError(requestError, "Não foi possível enviar o código agora. Tente novamente em instantes."));
     }
     setEmail(normalizedEmail);
@@ -73,8 +73,9 @@ export default function ParticipantLogin() {
   const verifyOtp = (event: FormEvent) => {
     event.preventDefault();
     void submit(async () => {
-      if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({ email, token: otp, type: "email" });
+      if (!auth) return setError("O serviço de acesso está indisponível no momento.");
+      if (otp.length !== 6) return setError("Digite os seis dígitos do código.");
+      const { data, error: verifyError } = await auth.verifyOtp({ email, token: otp, type: recovery ? "recovery" : "email" });
       if (verifyError || !data.session) {
         return setError(participantAuthError(verifyError ?? {}, "Não foi possível confirmar o código. Confira os dígitos ou solicite outro."));
       }
@@ -108,16 +109,21 @@ export default function ParticipantLogin() {
     if (passwordError) return setError(passwordError);
     if (password !== passwordConfirmation) return setError("As senhas informadas não são iguais.");
     void submit(async () => {
-      if (!supabase) return setError("O serviço de acesso está indisponível no momento.");
-      const { data: { user }, error: sessionError } = await supabase.auth.getUser();
+      if (!auth) return setError("O serviço de acesso está indisponível no momento.");
+      const { data: { user }, error: sessionError } = await auth.getUser();
       if (sessionError || user?.email?.toLowerCase() !== email) {
         changeStep("email");
         return setError("Confirme um novo código por e-mail para continuar.");
       }
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const { error: updateError } = await auth.updateUser({ password });
       if (updateError) return setError(participantAuthError(updateError, "Não foi possível definir a senha. Tente novamente."));
       setPassword("");
       setPasswordConfirmation("");
+      if (recovery) {
+        await auth.signOut({ scope: "local" });
+        navigate("/entrar", { replace: true, state: { passwordReset: true } });
+        return;
+      }
       setStep("redirect");
       await redirectAfterFirstAccess();
     });
@@ -134,24 +140,29 @@ export default function ParticipantLogin() {
   };
 
   return (
-    <ParticipantShell title="Entrar no meu cadastro" subtitle="Acesse ou cadastre sua empresa com seu e-mail de acesso à Elo.">
-      {!isFinishing && <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+    <ParticipantShell
+      title={recovery ? "Redefinir minha senha" : "Entrar no meu cadastro"}
+      subtitle={recovery ? "Use seu e-mail de acesso para criar uma nova senha." : "Acesse ou cadastre sua empresa com seu e-mail de acesso à Elo."}
+    >
+      {step === "login" && state?.passwordReset && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-4 text-sm">Senha redefinida. Entre com sua nova senha.</p>}
+      {!recovery && !isFinishing && <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
         <button type="button" disabled={loading} aria-pressed={step === "login"} onClick={() => changeStep("login")} className={`rounded-lg px-3 py-2 text-sm font-black ${step === "login" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>E-mail e senha</button>
         <button type="button" disabled={loading} aria-pressed={step !== "login"} onClick={() => { if (step === "login") changeStep("email"); }} className={`rounded-lg px-3 py-2 text-sm font-black ${step !== "login" ? "bg-white text-emerald-900 shadow" : "text-slate-500"}`}>Primeiro acesso</button>
       </div>}
       {step === "login" && <form onSubmit={signInEmail} className="space-y-4">
         <Field label="E-mail" type="email" autoComplete="email" value={email} onChange={setEmail} />
         <Field label="Senha" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+        <Link className="inline-block text-sm font-bold text-emerald-800" to="/esqueci-senha">Esqueci minha senha</Link>
         <Submit loading={loading}>Entrar</Submit>
       </form>}
       {step === "email" && <form onSubmit={(event) => { event.preventDefault(); void sendOtp(); }} className="space-y-4">
-        <p className="rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">Confirme seu e-mail para acessar uma empresa já cadastrada ou começar um novo cadastro.</p>
+        {!recovery && <p className="rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">Confirme seu e-mail para acessar uma empresa já cadastrada ou começar um novo cadastro.</p>}
         <Field label="E-mail de acesso" type="email" autoComplete="email" value={email} onChange={setEmail} />
         <Submit loading={loading}>Enviar código</Submit>
       </form>}
       {step === "code" && <form onSubmit={verifyOtp} className="space-y-4">
-        <p role="status" className="text-sm text-slate-600">Confira seu e-mail, inclusive a pasta de spam. Se não receber o código, solicite outro.</p>
-        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="one-time-code" />
+        <p role="status" className="text-sm text-slate-600">{recovery ? "Se houver uma conta com este e-mail, você receberá um código para redefinir a senha." : "Confira seu e-mail para obter o código de acesso."} Verifique também a pasta de spam.</p>
+        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" />
         <Submit loading={loading}>Confirmar código</Submit>
         <div className="flex flex-wrap justify-between gap-3 text-sm font-bold text-emerald-800">
           <button type="button" disabled={loading || resendSeconds > 0} onClick={() => void sendOtp()} className="disabled:text-slate-500">{resendSeconds > 0 ? `Reenviar em ${resendSeconds}s` : "Reenviar código"}</button>
@@ -163,11 +174,12 @@ export default function ParticipantLogin() {
         <Field label="Crie uma senha forte" type="password" value={password} onChange={setPassword} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
         <PasswordRequirements password={password} />
         <Field label="Confirme a senha" type="password" value={passwordConfirmation} onChange={setPasswordConfirmation} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" />
-        <Submit loading={loading}>Salvar senha e continuar</Submit>
+        <Submit loading={loading}>{recovery ? "Redefinir senha" : "Salvar senha e continuar"}</Submit>
       </form>}
       {step === "redirect" && <form onSubmit={(event) => { event.preventDefault(); void submit(redirectAfterFirstAccess); }}>
         <Submit loading={loading}>Continuar para meu cadastro</Submit>
       </form>}
+      {recovery && !loading && <Link to="/entrar" className="mt-5 block text-center text-sm font-bold text-emerald-800">Voltar para entrar</Link>}
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
       {step === "login" && <p className="mt-7 text-center text-sm text-slate-600">Ainda não possui cadastro? <Link to="/cadastro" className="font-black text-emerald-800">Criar pela web</Link></p>}
     </ParticipantShell>

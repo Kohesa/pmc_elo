@@ -45,6 +45,10 @@ function AdminShell() {
   return <AdminLayout><Outlet /></AdminLayout>;
 }
 
+function PasswordRecovery() {
+  return <ParticipantLogin recovery />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -52,6 +56,7 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/entrar" element={<ParticipantLogin />} />
+        <Route path="/esqueci-senha" element={<PasswordRecovery />} />
         <Route path="/cadastro" element={<ParticipantRegister />} />
         <Route path="/meu-cadastro" element={<ParticipantProfile />} />
         <Route path="/terms" element={<LegalPage kind="terms" />} />
