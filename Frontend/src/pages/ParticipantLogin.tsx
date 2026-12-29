@@ -70,6 +70,11 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
     setStep("code");
   });
 
+  const updateOtp = (value: string) => {
+    setOtp(value.replace(/\D/g, ""));
+    setError("");
+  };
+
   const verifyOtp = (event: FormEvent) => {
     event.preventDefault();
     void submit(async () => {
@@ -162,7 +167,26 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
       </form>}
       {step === "code" && <form onSubmit={verifyOtp} className="space-y-4">
         <p role="status" className="text-sm text-slate-600">{recovery ? "Se houver uma conta com este e-mail, você receberá um código para redefinir a senha." : "Confira seu e-mail para obter o código de acesso."} Verifique também a pasta de spam.</p>
-        <Field label="Código recebido por e-mail" value={otp} onChange={(value) => setOtp(value.replace(/\D/g, ""))} inputMode="numeric" autoComplete="one-time-code" />
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label htmlFor="email-otp" className="text-sm font-bold text-slate-700">Código recebido por e-mail</label>
+            <span id="otp-count" className="text-xs tabular-nums text-slate-500">
+              {otp.length} {otp.length === 1 ? "dígito" : "dígitos"}
+            </span>
+          </div>
+          <input id="email-otp" required type="text" inputMode="numeric" autoComplete="one-time-code"
+            aria-describedby="otp-count" placeholder="Digite ou cole o código completo"
+            className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 tabular-nums outline-none focus:border-emerald-700"
+            value={otp} onChange={(event) => updateOtp(event.target.value)}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData("text").replace(/[\s-]/g, "");
+              if (/^\d{6,10}$/.test(pasted)) {
+                event.preventDefault();
+                updateOtp(pasted);
+              }
+            }}
+          />
+        </div>
         <Submit loading={loading}>Confirmar código</Submit>
         <div className="flex flex-wrap justify-between gap-3 text-sm font-bold text-emerald-800">
           <button type="button" disabled={loading || resendSeconds > 0} onClick={() => void sendOtp()} className="disabled:text-slate-500">{resendSeconds > 0 ? `Reenviar em ${resendSeconds}s` : "Reenviar código"}</button>
@@ -186,8 +210,8 @@ export default function ParticipantLogin({ recovery = false }: { recovery?: bool
   );
 }
 
-function Field({ label, value, onChange, type = "text", inputMode, autoComplete, minLength }: { label: string; value: string; onChange: (value: string) => void; type?: string; inputMode?: "numeric"; autoComplete?: string; minLength?: number }) {
-  return <label className="block text-sm font-bold text-slate-700">{label}<input required type={type} inputMode={inputMode} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-emerald-700" /></label>;
+function Field({ label, value, onChange, type = "text", autoComplete, minLength }: { label: string; value: string; onChange: (value: string) => void; type?: string; autoComplete?: string; minLength?: number }) {
+  return <label className="block text-sm font-bold text-slate-700">{label}<input required type={type} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-emerald-700" /></label>;
 }
 
 function Submit({ loading, children }: { loading: boolean; children: string }) {
